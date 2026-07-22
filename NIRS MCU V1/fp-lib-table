@@ -1,0 +1,6 @@
+(fp_lib_table
+	(version 7)
+	(lib (name "1My Footprint Library") (type "KiCad") (uri "C:/Users/Hazel/Documents/KiCad/1My Footprint Library.pretty") (options "") (descr ""))
+	(lib (name "1My Footprints") (type "KiCad") (uri "C:/Users/Hazel/Documents/KiCad/1My Footprints.pretty") (options "") (descr ""))
+	(lib (name "1My Footprint Library") (type "KiCad") (uri "C:/Users/Hazel/Documents/KiCad/1My Footprint Library.pretty") (options "") (descr ""))
+)
