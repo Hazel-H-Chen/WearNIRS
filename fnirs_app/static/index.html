@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>fNIRS Monitor</title>
+<script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+<style>
+  /* ── Reset & base ── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:        #f4f6f9;
+    --surface:   #ffffff;
+    --border:    #dde1ea;
+    --hbo:       #c0303f;
+    --hbr:       #1a6fcf;
+    --text:      #1a1e2e;
+    --muted:     #6b7280;
+    --green:     #16a34a;
+    --amber:     #d97706;
+    --red:       #dc2626;
+    --font-mono: 'JetBrains Mono', 'Fira Code', 'Courier New', monospace;
+    --font-ui:   'Inter', system-ui, sans-serif;
+  }
+
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-ui);
+    font-size: 14px;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ── Header ── */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 28px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .header-left {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .app-name {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--text);
+  }
+
+  .app-sub {
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  /* ── Status pill ── */
+  .status-pill {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 12px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.03em;
+    transition: all 0.3s;
+  }
+
+  .status-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--muted);
+    transition: background 0.3s;
+  }
+
+  .status-pill.scanning .status-dot  { background: var(--amber); animation: pulse 1.2s infinite; }
+  .status-pill.connected .status-dot { background: var(--green); }
+  .status-pill.disconnected .status-dot { background: var(--red); }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50%       { opacity: 0.3; }
+  }
+
+  /* ── Main layout ── */
+  main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 280px;
+    grid-template-rows: 1fr auto;
+    gap: 0;
+    padding: 0;
+  }
+
+  /* ── Chart panel ── */
+  .chart-panel {
+    padding: 24px 24px 16px 24px;
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+  }
+
+  .chart-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .chart-title {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+  }
+
+  .legend {
+    display: flex;
+    gap: 18px;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .legend-swatch {
+    width: 20px; height: 2px;
+    border-radius: 2px;
+  }
+
+  #chart {
+    flex: 1;
+    min-height: 320px;
+  }
+
+  /* ── Readout numbers ── */
+  .readouts {
+    display: flex;
+    gap: 20px;
+    padding-top: 4px;
+  }
+
+  .readout {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .readout-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+  }
+
+  .readout-value {
+    font-family: var(--font-mono);
+    font-size: 22px;
+    font-weight: 500;
+    line-height: 1;
+    transition: color 0.2s;
+  }
+
+  .readout-unit {
+    font-size: 10px;
+    color: var(--muted);
+    margin-top: 1px;
+  }
+
+  /* ── Side panel ── */
+  .side-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    background: var(--surface);
+    overflow-y: auto;   /* four sections now; don't let them clip on short screens */
+  }
+
+  .side-section {
+    padding: 20px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .side-section-title {
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--muted);
+    margin-bottom: 14px;
+  }
+
+  /* ── Session form ── */
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-bottom: 12px;
+  }
+
+  .field label {
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .field input {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 10px;
+    color: var(--text);
+    font-family: var(--font-ui);
+    font-size: 13px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .field input:focus { border-color: var(--hbr); }
+  .field input::placeholder { color: var(--muted); }
+
+  /* ── Buttons ── */
+  .btn {
+    width: 100%;
+    padding: 9px 14px;
+    border-radius: 6px;
+    border: none;
+    font-family: var(--font-ui);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s;
+    letter-spacing: 0.02em;
+  }
+
+  .btn-primary {
+    background: var(--hbr);
+    color: #fff;
+  }
+  .btn-primary:hover:not(:disabled) { filter: brightness(1.15); }
+  .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .btn-danger {
+    background: transparent;
+    color: var(--red);
+    border: 1px solid var(--red);
+    margin-top: 8px;
+  }
+  .btn-danger:hover:not(:disabled) { background: var(--red); color: #fff; }
+  .btn-danger:disabled { opacity: 0.3; cursor: not-allowed; }
+
+  .btn-ghost {
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid var(--border);
+    margin-top: 6px;
+  }
+  .btn-ghost:hover { color: var(--text); border-color: var(--text); }
+
+  /* ── Recording indicator ── */
+  .rec-badge {
+    display: none;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 10px;
+    background: rgba(248, 113, 113, 0.1);
+    border: 1px solid rgba(248, 113, 113, 0.3);
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--red);
+    margin-bottom: 12px;
+  }
+
+  .rec-badge.active { display: flex; }
+
+  .rec-dot {
+    width: 6px; height: 6px;
+    background: var(--red);
+    border-radius: 50%;
+    animation: pulse 1s infinite;
+  }
+
+  /* ── Session log ── */
+  .session-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 180px;
+    overflow-y: auto;
+  }
+
+  .session-item {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--muted);
+    padding: 5px 8px;
+    background: var(--bg);
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: #374151;
+  }
+
+  .empty-sessions {
+    font-size: 11px;
+    color: var(--muted);
+    font-style: italic;
+  }
+
+  /* ── Status message ── */
+  .status-msg {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 8px;
+    min-height: 16px;
+    font-style: italic;
+  }
+
+  /* ── Sample counter ── */
+  .counter {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  /* ── Pulse indicator ── */
+  .hr-dot {
+    display: inline-block;
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--border);
+    margin-left: 5px;
+    vertical-align: middle;
+    transition: background 0.3s;
+  }
+  /* .lock reuses the existing @keyframes pulse; the duration is set from JS so
+     the dot actually blinks at the subject's measured heart rate. */
+  .hr-dot.lock {
+    background: var(--green);
+    animation: pulse 1s ease-in-out infinite;
+  }
+
+  /* ── Signal quality ── */
+  .sq-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 4px 0;
+    font-size: 11px;
+  }
+
+  .sq-label { color: var(--muted); }
+
+  .sq-value {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text);
+  }
+
+  .sq-value.ok   { color: var(--green); }
+  .sq-value.warn { color: var(--amber); }
+  .sq-value.bad  { color: var(--red); }
+
+  .sq-warn {
+    display: none;
+    margin-top: 10px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    font-size: 10px;
+    line-height: 1.5;
+    background: rgba(217, 119, 6, 0.08);
+    border: 1px solid rgba(217, 119, 6, 0.35);
+    color: var(--amber);
+  }
+
+  .sq-warn.show { display: block; }
+
+  .sq-warn.bad {
+    background: rgba(220, 38, 38, 0.08);
+    border-color: rgba(220, 38, 38, 0.35);
+    color: var(--red);
+  }
+
+  .toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 14px;
+    font-size: 11px;
+    color: var(--muted);
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .toggle input {
+    accent-color: var(--hbr);
+    width: 14px; height: 14px;
+    cursor: pointer;
+  }
+
+  /* ── Footer ── */
+  footer {
+    padding: 8px 28px;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .footer-info {
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 0.05em;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-left">
+    <span class="app-name">fNIRS Monitor</span>
+    <span class="app-sub">Prefrontal Cortex Hemodynamics</span>
+  </div>
+  <div class="status-pill disconnected" id="statusPill">
+    <span class="status-dot"></span>
+    <span id="statusText">Disconnected</span>
+  </div>
+</header>
+
+<main>
+  <!-- Chart -->
+  <div class="chart-panel">
+    <div class="chart-header">
+      <span class="chart-title">Hemoglobin Concentration</span>
+      <div class="legend">
+        <div class="legend-item">
+          <div class="legend-swatch" style="background:var(--hbo)"></div>
+          <span>HbO</span>
+        </div>
+        <div class="legend-item">
+          <div class="legend-swatch" style="background:var(--hbr)"></div>
+          <span>HbR</span>
+        </div>
+      </div>
+    </div>
+
+    <div id="chart"></div>
+
+    <div class="readouts">
+      <div class="readout">
+        <span class="readout-label">HbO</span>
+        <span class="readout-value" id="hboVal" style="color:var(--hbo)">—</span>
+        <span class="readout-unit">μM</span>
+      </div>
+      <div class="readout">
+        <span class="readout-label">HbR</span>
+        <span class="readout-value" id="hbrVal" style="color:var(--hbr)">—</span>
+        <span class="readout-unit">μM</span>
+      </div>
+      <div class="readout">
+        <span class="readout-label">Elapsed</span>
+        <span class="readout-value" id="timeVal" style="color:var(--muted)">—</span>
+        <span class="readout-unit">seconds</span>
+      </div>
+      <div class="readout">
+        <span class="readout-label">Pulse<span class="hr-dot" id="hrDot"></span></span>
+        <span class="readout-value" id="hrVal" style="color:var(--muted)">—</span>
+        <span class="readout-unit" id="hrUnit">no lock</span>
+      </div>
+      <div class="readout" style="margin-left:auto">
+        <span class="readout-label">Samples</span>
+        <span class="readout-value counter" id="sampleCount" style="color:var(--muted)">0</span>
+        <span class="readout-unit">received</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Side panel -->
+  <div class="side-panel">
+
+    <div class="side-section">
+      <div class="side-section-title">Session</div>
+
+      <div class="rec-badge" id="recBadge">
+        <span class="rec-dot"></span>
+        Recording
+      </div>
+
+      <div class="field">
+        <label>Patient / Session Label</label>
+        <input type="text" id="sessionLabel" placeholder="e.g. P01_baseline" />
+      </div>
+
+      <button class="btn btn-primary" id="btnStart">Start Recording</button>
+      <button class="btn btn-danger" id="btnStop" disabled>Stop Recording</button>
+      <button class="btn btn-ghost" id="btnClear">Clear Plot</button>
+
+      <div class="status-msg" id="sessionMsg"></div>
+    </div>
+
+    <div class="side-section">
+      <div class="side-section-title">Signal Quality</div>
+
+      <div class="sq-row">
+        <span class="sq-label">Pulse lock</span>
+        <span class="sq-value" id="sqLock">—</span>
+      </div>
+      <div class="sq-row">
+        <span class="sq-label">Sample rate</span>
+        <span class="sq-value" id="sqFs">—</span>
+      </div>
+      <div class="sq-row">
+        <span class="sq-label">Lock SNR</span>
+        <span class="sq-value" id="sqSnr">—</span>
+      </div>
+
+      <div class="sq-warn" id="sqWarn"></div>
+
+      <label class="toggle">
+        <input type="checkbox" id="chkNotch" checked>
+        <span>Cardiac notch</span>
+      </label>
+    </div>
+
+    <div class="side-section" style="flex:1; overflow:hidden; display:flex; flex-direction:column;">
+      <div class="side-section-title">Saved Sessions</div>
+      <div class="session-list" id="sessionList">
+        <span class="empty-sessions">No sessions yet</span>
+      </div>
+    </div>
+
+    <div class="side-section">
+      <div class="side-section-title">Baseline</div>
+      <div class="field">
+        <label>Recalibration duration (seconds)</label>
+        <input type="number" id="recalDuration" value="20" min="1" max="120" step="1" />
+      </div>
+      <button class="btn btn-primary" id="btnRecal">Recalibrate Baseline</button>
+      <div class="status-msg" id="recalMsg"></div>
+    </div>
+
+  </div>
+</main>
+
+<footer>
+  <span class="footer-info">XIAO nRF52840 · CW-fNIRS · 740 nm / 850 nm</span>
+  <span class="footer-info" id="footerTime"></span>
+</footer>
+
+<script>
+// ── Data buffers ──────────────────────────────────────────────────────────────
+// Time-based rather than count-based: a fixed 300-point buffer is 30 s at 10 Hz
+// but only 6 s at 50 Hz, which is far too short to see a hemodynamic response
+// (peak lands ~5-8 s after stimulus onset). MAX_PTS is now just a safety cap.
+const WINDOW_SEC = 60;
+const MAX_PTS    = 3000;
+let tBuf = [], hboBuf = [], hbrBuf = [];
+let sampleCount = 0;
+
+// ── Plotly init ───────────────────────────────────────────────────────────────
+const chartEl = document.getElementById('chart');
+
+Plotly.newPlot(chartEl, [
+  { x: [], y: [], name: 'HbO', mode: 'lines',
+    line: { color: '#c0303f', width: 2 } },
+  { x: [], y: [], name: 'HbR', mode: 'lines',
+    line: { color: '#1a6fcf', width: 2 } }
+], {
+  paper_bgcolor: 'transparent',
+  plot_bgcolor:  '#f4f6f9',
+  margin: { t: 10, r: 10, b: 40, l: 50 },
+  xaxis: {
+    color: '#6b7280',
+    gridcolor: '#dde1ea',
+    title: { text: 'Time (s)', font: { size: 11, color: '#6b7280' } },
+    tickfont: { size: 10, color: '#6b7280' }
+  },
+  yaxis: {
+    color: '#6b7280',
+    gridcolor: '#dde1ea',
+    title: { text: 'Δ Concentration (μM)', font: { size: 11, color: '#6b7280' } },
+    tickfont: { size: 10, color: '#6b7280' },
+    zeroline: true,
+    zerolinecolor: '#bcc2cf',
+    zerolinewidth: 1
+  },
+  showlegend: false,
+  autosize: true
+}, { responsive: true, displayModeBar: false });
+
+// ── WebSocket ─────────────────────────────────────────────────────────────────
+function connect() {
+  const ws = new WebSocket(`ws://${location.host}/ws`);
+
+  ws.onmessage = (e) => {
+    const msg = JSON.parse(e.data);
+
+    if (msg.type === 'status') {
+      updateStatus(msg.state, msg.msg);
+    }
+
+    if (msg.type === 'sample') {
+      addSample(msg.t, msg.hbo, msg.hbr, msg.hr, msg.hr_lock);
+    }
+
+    // The backend already broadcasts this on every recalibrate, but nothing was
+    // listening. Old points sit on the previous baseline, so leaving them in the
+    // buffer drags the y-axis scale and makes the new trace look flat.
+    if (msg.type === 'recalibrated') {
+      clearPlot();
+      document.getElementById('recalMsg').textContent =
+        `Baseline recalibrating over ${msg.duration_sec}s...`;
+    }
+  };
+
+  ws.onclose = () => {
+    updateStatus('disconnected', 'Server connection lost. Retrying...');
+    setTimeout(connect, 3000);
+  };
+}
+
+connect();
+
+// ── Sample handling ───────────────────────────────────────────────────────────
+// Packets arrive at 25-50 Hz. Writing text nodes and forcing a Plotly redraw on
+// every one of them makes the DOM the most expensive thing in the loop, and no
+// human can read a number changing 50 times a second anyway. Plot redraws are
+// coalesced into one per animation frame; text readouts are capped at 10 Hz.
+let latest      = null;
+let plotDirty   = false;
+let lastPaintMs = 0;
+
+const hboValEl = document.getElementById('hboVal');
+const hbrValEl = document.getElementById('hbrVal');
+const timeValEl = document.getElementById('timeVal');
+const countEl  = document.getElementById('sampleCount');
+const hrValEl  = document.getElementById('hrVal');
+const hrUnitEl = document.getElementById('hrUnit');
+const hrDotEl  = document.getElementById('hrDot');
+
+function addSample(t, hbo, hbr, hr, hrLock) {
+  tBuf.push(t); hboBuf.push(hbo); hbrBuf.push(hbr);
+
+  while (tBuf.length && (t - tBuf[0]) > WINDOW_SEC) {
+    tBuf.shift(); hboBuf.shift(); hbrBuf.shift();
+  }
+  while (tBuf.length > MAX_PTS) {
+    tBuf.shift(); hboBuf.shift(); hbrBuf.shift();
+  }
+
+  sampleCount++;
+  latest = { t, hbo, hbr, hr, hrLock };
+
+  schedulePlot();
+  paintReadouts();
+}
+
+function schedulePlot() {
+  if (plotDirty) return;
+  plotDirty = true;
+  requestAnimationFrame(() => {
+    plotDirty = false;
+    Plotly.update(chartEl, { x: [tBuf, tBuf], y: [hboBuf, hbrBuf] });
+  });
+}
+
+function paintReadouts() {
+  const now = performance.now();
+  if (now - lastPaintMs < 100 || !latest) return;
+  lastPaintMs = now;
+
+  countEl.textContent   = sampleCount;
+  hboValEl.textContent  = latest.hbo.toFixed(2);
+  hbrValEl.textContent  = latest.hbr.toFixed(2);
+  timeValEl.textContent = latest.t.toFixed(1);
+
+  // hr is null (not 0) whenever the tracker has no lock, so test for null
+  // explicitly or you end up rendering the literal string "null".
+  if (latest.hrLock && latest.hr != null) {
+    hrValEl.textContent  = latest.hr.toFixed(0);
+    hrValEl.style.color  = 'var(--green)';
+    hrUnitEl.textContent = 'bpm';
+    hrDotEl.classList.add('lock');
+    hrDotEl.style.animationDuration = (60 / Math.max(latest.hr, 30)).toFixed(2) + 's';
+  } else {
+    hrValEl.textContent  = '—';
+    hrValEl.style.color  = 'var(--muted)';
+    hrUnitEl.textContent = 'no lock';
+    hrDotEl.classList.remove('lock');
+  }
+}
+
+// ── Status ────────────────────────────────────────────────────────────────────
+const pill     = document.getElementById('statusPill');
+const pillText = document.getElementById('statusText');
+
+function updateStatus(state, msg) {
+  pill.className = `status-pill ${state}`;
+  const labels = { scanning: 'Scanning...', connected: 'Connected', disconnected: 'Disconnected' };
+  pillText.textContent = labels[state] ?? state;
+  if (msg) document.getElementById('sessionMsg').textContent = msg;
+}
+
+// ── Session controls ──────────────────────────────────────────────────────────
+document.getElementById('btnStart').addEventListener('click', async () => {
+  const label = document.getElementById('sessionLabel').value || 'session';
+  const res = await fetch('/session/start', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ label })
+  });
+  const data = await res.json();
+  document.getElementById('sessionMsg').textContent = `Saving to: ${data.filename}`;
+  document.getElementById('recBadge').classList.add('active');
+  document.getElementById('btnStart').disabled = true;
+  document.getElementById('btnStop').disabled = false;
+  loadSessions();
+});
+
+document.getElementById('btnStop').addEventListener('click', async () => {
+  await fetch('/session/stop', { method: 'POST' });
+  document.getElementById('sessionMsg').textContent = 'Session saved.';
+  document.getElementById('recBadge').classList.remove('active');
+  document.getElementById('btnStart').disabled = false;
+  document.getElementById('btnStop').disabled = true;
+  loadSessions();
+});
+
+function clearPlot() {
+  tBuf = []; hboBuf = []; hbrBuf = [];
+  sampleCount = 0;
+  latest = null;
+  countEl.textContent   = '0';
+  hboValEl.textContent  = '—';
+  hbrValEl.textContent  = '—';
+  timeValEl.textContent = '—';
+  Plotly.update(chartEl, { x: [[], []], y: [[], []] });
+}
+
+document.getElementById('btnClear').addEventListener('click', clearPlot);
+
+// ── Baseline recalibration ────────────────────────────────────────────────────
+document.getElementById('btnRecal').addEventListener('click', async () => {
+  const duration = parseFloat(document.getElementById('recalDuration').value) || 20;
+  const msgEl = document.getElementById('recalMsg');
+  msgEl.textContent = 'Recalibrating...';
+  try {
+    const res = await fetch('/recalibrate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ duration_sec: duration })
+    });
+    const data = await res.json();
+    msgEl.textContent = data.ok
+      ? `Recalibration triggered (${data.duration_sec}s)`
+      : `Failed: ${data.error}`;
+  } catch (err) {
+    msgEl.textContent = `Failed: ${err}`;
+  }
+});
+
+// ── Session list ──────────────────────────────────────────────────────────────
+async function loadSessions() {
+  const res = await fetch('/sessions');
+  const { files } = await res.json();
+  const list = document.getElementById('sessionList');
+  if (!files.length) {
+    list.innerHTML = '<span class="empty-sessions">No sessions yet</span>';
+    return;
+  }
+  list.innerHTML = files.map(f =>
+    `<div class="session-item" title="${f}">${f}</div>`
+  ).join('');
+}
+
+loadSessions();
+
+// ── Cardiac notch / signal quality ────────────────────────────────────────────
+const sqLock   = document.getElementById('sqLock');
+const sqFs     = document.getElementById('sqFs');
+const sqSnr    = document.getElementById('sqSnr');
+const sqWarn   = document.getElementById('sqWarn');
+const chkNotch = document.getElementById('chkNotch');
+
+function setWarn(text, severity) {
+  if (!text) { sqWarn.className = 'sq-warn'; return; }
+  sqWarn.textContent = text;
+  sqWarn.className = 'sq-warn show' + (severity === 'bad' ? ' bad' : '');
+}
+
+async function pollCardiac() {
+  let d;
+  try {
+    const res = await fetch('/cardiac');
+    d = await res.json();
+  } catch (err) {
+    return;   // server not up yet; next tick will retry
+  }
+
+  sqLock.textContent = d.locked ? 'locked' : 'searching';
+  sqLock.className   = 'sq-value ' + (d.locked ? 'ok' : 'warn');
+
+  const fs = d.fs_hz || 0;
+  sqFs.textContent = fs > 0 ? fs.toFixed(1) + ' Hz' : '—';
+  sqFs.className   = 'sq-value' + (fs > 0 && fs < 15 ? ' warn' : '');
+
+  sqSnr.textContent = (d.snr != null && fs > 0) ? d.snr.toFixed(1) : '—';
+
+  // Keep the checkbox honest if the backend was toggled from elsewhere
+  chkNotch.checked = !!d.enabled;
+
+  if (d.aliasing) {
+    setWarn(`Sample rate ${fs.toFixed(1)} Hz cannot resolve the cardiac band. `
+          + `The heartbeat is folding down into the hemodynamic band, where no `
+          + `filter can remove it. Raise the firmware sample rate to 25 Hz or more.`, 'bad');
+  } else if (fs > 0 && fs < 15) {
+    setWarn(`Sample rate ${fs.toFixed(1)} Hz is marginal. 25 Hz or better gives `
+          + `noticeably deeper cardiac rejection.`);
+  } else if (fs > 0 && !d.locked) {
+    setWarn(`No pulse found. Usually optode contact or ambient light leakage. `
+          + `Fix this before trusting the HbO/HbR trace.`);
+  } else {
+    setWarn(null);
+  }
+}
+
+chkNotch.addEventListener('change', async () => {
+  try {
+    await fetch('/cardiac', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: chkNotch.checked })
+    });
+  } catch (err) { /* poll below will resync the UI */ }
+  pollCardiac();
+});
+
+pollCardiac();
+setInterval(pollCardiac, 2000);
+
+// ── Clock ─────────────────────────────────────────────────────────────────────
+function tick() {
+  document.getElementById('footerTime').textContent =
+    new Date().toLocaleTimeString();
+}
+tick();
+setInterval(tick, 1000);
+</script>
+</body>
+</html>
