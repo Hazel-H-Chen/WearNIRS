@@ -37,7 +37,7 @@ The KiCad files are in **KiCad 10** format. Symbols and footprints are embedded 
 | Block | Parts | What it does |
 |---|---|---|
 | Light sources | D2 = 730 nm LED (Würth 150283FS73103), D3 = 850 nm LED (Vishay VSMY3850-GS08) | The two measurement wavelengths |
-| LED drivers | Q1, Q2 (2N7002), R11, R14 (series), R9, R13 (gate pull-downs) | Low-side switches. A HIGH on `LED_WL1` turns on the 730 nm LED; a HIGH on `LED_WL2` turns on the 850 nm LED |
+| LED drivers | Q1, Q2 (**BSS138**, see note below), R11, R14 (series), R9, R13 (gate pull-downs) | Low-side switches. A HIGH on `LED_WL1` turns on the 730 nm LED; a HIGH on `LED_WL2` turns on the 850 nm LED |
 | LED selection | R17–R28 | Jumpers that connect each driver to one of the six MCU LED lines (see §2.2) |
 | Detector | D1 / D4 / D5 = Vishay VEMD5060X01 photodiode footprints | Fit **one**. Its position sets the source–detector distance (see §2.3) |
 | TIA | U2 (AD8605), R3 = 1 MΩ, C1 = 22 pF C0G | Turns photocurrent into voltage |
@@ -46,6 +46,8 @@ The KiCad files are in **KiCad 10** format. Symbols and footprints are embedded 
 | Address select | R7, R8, R15, R16 | Jumpers that set the ADS1114 I²C address (see §2.2) |
 | Connectors | J2, J3 (1×10, 2.54 mm) | Wired identically, so the bus passes straight through and segments can be daisy-chained |
 | Test points | TP1 (photodiode node), TP3 (`VOUT`), TP2 (GND) | For bench debugging |
+
+> **LED driver MOSFETs: use BSS138.** The schematic and `NIRS V0.csv` still list 2N7002 for Q1/Q2, but the boards were built with **BSS138**. It is a drop-in replacement: same SOT-23 footprint and pinout (1 = gate, 2 = source, 3 = drain), and its lower gate threshold makes it turn on more fully from the XIAO's 3.3 V outputs. No layout changes are needed.
 
 **Signal chain.** The photodiode is reverse-biased by the 1.65 V on the op-amp input. More light means more photocurrent, which pushes `VOUT` higher:
 
