@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Recorded sessions (participant data)
+fnirs_app/sessions/
+
+# KiCad backups and local files
+*-backups/
+_restore_backup_*/
+*.kicad_prl
+fp-info-cache
+*.lck
+
+# OS
+.DS_Store
+Thumbs.db

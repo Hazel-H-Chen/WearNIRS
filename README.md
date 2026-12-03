@@ -22,7 +22,6 @@ WearNIRS is a wearable, two-wavelength, continuous-wave fNIRS system. A sensor b
 |---|---|
 | `NIRS Segment V1/` | KiCad project for the sensor (segment) board |
 | `NIRS MCU V1/` | KiCad project for the controller board |
-| `NIRS V0.csv` | Bill of materials (Digi-Key export) for the active parts |
 | `Application_Code/CodeV1.2/` | Arduino firmware for the XIAO nRF52840 |
 | `fnirs_app/` | PC app: Python backend + browser front end |
 
@@ -47,7 +46,7 @@ The KiCad files are in KiCad 10 format. Symbols and footprints are embedded in t
 | Connectors | J2, J3 (1×10, 2.54 mm) | Wired identically, so the bus passes straight through and segments can be daisy-chained |
 | Test points | TP1 (photodiode node), TP3 (`VOUT`), TP2 (GND) | For bench debugging |
 
-> LED driver MOSFETs: use BSS138. The schematic and `NIRS V0.csv` still list 2N7002 for Q1/Q2, but the boards were built with BSS138. It is a drop-in replacement: same SOT-23 footprint and pinout (1 = gate, 2 = source, 3 = drain), and its lower gate threshold makes it turn on more fully from the XIAO's 3.3 V outputs. No layout changes are needed.
+> LED driver MOSFETs: use BSS138. The schematic and the original Digi-Key order list 2N7002 for Q1/Q2, but the boards were built with BSS138. It is a drop-in replacement: same SOT-23 footprint and pinout (1 = gate, 2 = source, 3 = drain), and its lower gate threshold makes it turn on more fully from the XIAO's 3.3 V outputs. No layout changes are needed.
 
 Signal chain. The photodiode is reverse-biased by the 1.65 V on the op-amp input. More light means more photocurrent, which pushes `VOUT` higher:
 
@@ -101,12 +100,47 @@ R1 holds the LDO's enable pin high. Q1 must be left off. If it is fitted, the US
 
 ## 2. Building a set
 
-### 2.1 Parts
+### 2.1 Bill of materials
 
-- Active parts: see `NIRS V0.csv`. The Digi-Key part numbers are in the BOM.
-- Passives: taken from the lab's resistor and capacitor books, so they aren't all listed in the BOM. Match the values on the schematic. Footprints are 0603 except R11 and R14 on the segment, which are 0805. C1 (TIA feedback) must be C0G/NP0.
-- Feedback capacitor options: the BOM includes 22, 27, 33, 39, 47 and 56 pF C0G parts for C1. 22 pF is the default. A larger value filters more noise from the TIA (a 56 pF part gives about a 2.8 kHz corner, versus about 7 kHz with 22 pF). Either way the corner is far above the ~4 Hz sample rate, so it won't affect the hemodynamic signal.
-- MCU-board parts to source separately if they aren't in your copy of the BOM: AP7366EA LDO, 1×10 2.54 mm headers, and (optionally) a Tag-Connect TC2030-NL cable. The battery parts (switch, JST connector, Q1, LiPo) aren't needed because the device runs from USB (see §1.2).
+Quantities are per board. Part numbers come from the lab's Digi-Key order. Passives came from the lab's resistor and capacitor books, so they're listed by value and size; any part of that value and package will do. The one exception is C1, which must be C0G/NP0.
+
+Segment board (`NIRS Segment V1`)
+
+| Ref | Qty | Part | Manufacturer / MPN | Digi-Key PN | Notes |
+|---|---|---|---|---|---|
+| D2 | 1 | LED, 730 nm, 3528 | Würth 150283FS73103 | 732-150283FS73103CT-ND | WL1 |
+| D3 | 1 | IR emitter, 850 nm | Vishay VSMY3850-GS08 | VSMY3850-GS08CT-ND | WL2 |
+| D1 / D4 / D5 | 1 | Photodiode, 820 nm peak | Vishay VEMD5060X01 | VEMD5060X01CT-ND | Fit one position only (§2.3) |
+| U2 | 1 | Op amp, SOT-23-5 | Analog Devices AD8605ARTZ-REEL7 | 505-AD8605ARTZ-REEL7CT-ND | TIA |
+| U3 | 1 | 16-bit I²C ADC, VSSOP-10 | TI ADS1114IDGSR | 296-48473-1-ND | |
+| Q1, Q2 | 2 | N-MOSFET, SOT-23 | BSS138 | | Schematic says 2N7002; built with BSS138 (§1.1) |
+| R3 | 1 | 1 MΩ, 0603 | | | TIA feedback |
+| C1 | 1 | 22 pF C0G/NP0, 0603 | | | TIA feedback. 27–56 pF also works (see below) |
+| R1, R2 | 2 | 10 kΩ, 0603 | | | TIA bias divider |
+| R9, R13 | 2 | 10 kΩ, 0603 | | | MOSFET gate pull-downs |
+| R11, R14 | 2 | 10 kΩ, 0805 | | | LED current (§2.4) |
+| R4, R5 | 2 | 4.7 kΩ, 0603 | | | I²C pull-ups |
+| R6 | 1 | 4.7 kΩ, 0603 | | | ALERT pull-up |
+| C2, C3 | 2 | 0.1 µF X7R, 0603 | | | Supply bypass |
+| R22, R27 | 2 | 100 Ω, 0603 | | | LED select jumpers, default (§2.2) |
+| R7 | 1 | 0 Ω, 0603 | | | Address jumper, default 0x48 (§2.2) |
+| J2, J3 | 2 | 1×10 header, 2.54 mm | | | |
+| R8, R15–R21, R23–R26, R28 | 0 | | | | Not fitted (alternative jumper positions) |
+
+MCU board (`NIRS MCU V1`)
+
+| Ref | Qty | Part | Manufacturer / MPN | Digi-Key PN | Notes |
+|---|---|---|---|---|---|
+| U1 | 1 | XIAO nRF52840 Sense | Seeed 102010469 | 1597-102010469-ND | |
+| U2 | 1 | 3.3 V LDO, SOT-23-5 | Diodes AP7366 (3.3 V output) | | Segment supply |
+| C1, C2 | 2 | 1 µF, 0603 | | | LDO input/output |
+| R1 | 1 | 10 kΩ, 0603 | | | LDO enable pull-up |
+| R4 | 1 | 0 Ω, 0603 | | | USB 5 V → LDO |
+| J2 | 1 | 1×10 header, 2.54 mm | | | To segment |
+| J1 | 0–1 | Tag-Connect TC2030-NL | | | Optional SWD, footprint only |
+| Q1, R2, R3, S1, J3 | 0 | | | | Not fitted (unused battery circuit, §1.2) |
+
+The TIA feedback capacitor C1 can be anything from 22 to 56 pF C0G. 22 pF is the default. A larger value filters more noise from the TIA (56 pF gives about a 2.8 kHz corner, versus about 7 kHz with 22 pF). Either way the corner is far above the ~4 Hz sample rate, so it won't affect the hemodynamic signal.
 
 ### 2.2 Jumper settings (segment board)
 
@@ -321,3 +355,9 @@ Dark subtraction matters because the TIA output rests at 1.65 V and room light a
 | Very noisy traces | Light leaking around the probe (shield it), poor skin contact, or too little LED current |
 | HbO/HbR drift away from zero | Recalibrate after the probe settles on the skin; give the subject a minute at rest first |
 | "No unique solution" on Serial | `wl1` and `wl2` are equal or too close together |
+
+---
+
+## Contact
+
+Designed and built by Hazel Chen. For questions about the hardware, firmware or app, email znp3rx@virginia.edu. I expect to be reachable at this address until I graduate in 2028.
